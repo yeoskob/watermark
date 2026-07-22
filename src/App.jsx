@@ -46,11 +46,22 @@ export default function App() {
   const [error, setError] = useState(null)
   const [dragging, setDragging] = useState(false)
 
+  // image -> PDF conversion card
+  const [convertImages, setConvertImages] = useState([]) // array of { id, file }
+  const [convertUrl, setConvertUrl] = useState(null)
+  const [convertBytes, setConvertBytes] = useState(null)
+  const [convertBusy, setConvertBusy] = useState(false)
+  const [convertError, setConvertError] = useState(null)
+  const [convertDragging, setConvertDragging] = useState(false)
+  const [pageSize, setPageSize] = useState('fit') // 'fit' | 'a4' | 'letter'
+
   const pdfInputRef = useRef(null)
   const imgInputRef = useRef(null)
+  const convertInputRef = useRef(null)
 
   // revoke old object URLs to avoid leaks
   useEffect(() => () => { if (resultUrl) URL.revokeObjectURL(resultUrl) }, [resultUrl])
+  useEffect(() => () => { if (convertUrl) URL.revokeObjectURL(convertUrl) }, [convertUrl])
 
   const addPdfFiles = (fileList) => {
     const incoming = Array.from(fileList || [])
@@ -191,6 +202,74 @@ export default function App() {
     }
   }
 
+  // --- image -> PDF conversion ---------------------------------------------
+
+  const isImage = (f) => f.type === 'image/png' || f.type === 'image/jpeg' ||
+    /\.(png|jpe?g)$/i.test(f.name)
+
+  const addConvertImages = (fileList) => {
+    const incoming = Array.from(fileList || [])
+    const valid = incoming.filter(isImage)
+    if (valid.length === 0) { setConvertError('Please choose PNG or JPG images.'); return }
+    setConvertError(valid.length < incoming.length ? 'Some files were skipped (not images).' : null)
+    setConvertImages((prev) => [...prev, ...valid.map((file) => ({ id: crypto.randomUUID(), file }))])
+    setConvertUrl(null)
+    setConvertBytes(null)
+  }
+
+  const removeConvertImage = (id) => {
+    setConvertImages((prev) => prev.filter((f) => f.id !== id))
+    setConvertUrl(null); setConvertBytes(null)
+  }
+
+  const PAGE_DIMS = { a4: [595.28, 841.89], letter: [612, 792] }
+
+  async function convertToPdf() {
+    if (convertImages.length === 0) { setConvertError('Add at least one image.'); return }
+    setConvertBusy(true); setConvertError(null)
+    try {
+      const doc = await PDFDocument.create()
+      for (const { file } of convertImages) {
+        const bytes = await readFileAsArrayBuffer(file)
+        const png = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png')
+        const img = png ? await doc.embedPng(bytes) : await doc.embedJpg(bytes)
+
+        if (pageSize === 'fit') {
+          // page matches the image's pixel dimensions
+          const page = doc.addPage([img.width, img.height])
+          page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height })
+        } else {
+          // fit image (preserving aspect ratio) centered on a fixed page size
+          const [pw, ph] = PAGE_DIMS[pageSize]
+          const page = doc.addPage([pw, ph])
+          const scale = Math.min(pw / img.width, ph / img.height)
+          const w = img.width * scale
+          const h = img.height * scale
+          page.drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h })
+        }
+      }
+      const outBytes = await doc.save()
+      setConvertBytes(outBytes)
+      const url = URL.createObjectURL(new Blob([outBytes], { type: 'application/pdf' }))
+      setConvertUrl(url)
+    } catch (err) {
+      console.error(err)
+      setConvertError('Could not convert: ' + (err?.message || err))
+    } finally {
+      setConvertBusy(false)
+    }
+  }
+
+  const sendConvertedToMerge = () => {
+    if (!convertBytes) return
+    const name = (convertImages.length === 1
+      ? convertImages[0].file.name.replace(/\.[^.]+$/, '')
+      : 'converted-images') + '.pdf'
+    const file = new File([convertBytes], name, { type: 'application/pdf' })
+    setPdfFiles((prev) => [...prev, { id: crypto.randomUUID(), file }])
+    setResultUrl(null)
+  }
+
   const downloadName = 'merged-watermarked.pdf'
 
   return (
@@ -327,6 +406,74 @@ export default function App() {
           ) : (
             <div className="placeholder">
               The merged PDF will appear here after you click <strong>{applyWatermark ? 'Merge & watermark' : 'Merge PDFs'}</strong>.
+            </div>
+          )}
+        </section>
+
+        {/* Convert image(s) to PDF */}
+        <section className="panel">
+          <h2>Convert to PDF</h2>
+          <p className="hint" style={{ margin: '0 0 12px' }}>Turn one or more images into a PDF (each image becomes a page).</p>
+
+          <div
+            className={'dropzone' + (convertDragging ? ' dragging' : '')}
+            onDragOver={(e) => { e.preventDefault(); setConvertDragging(true) }}
+            onDragLeave={() => setConvertDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setConvertDragging(false); addConvertImages(e.dataTransfer.files) }}
+            onClick={() => convertInputRef.current?.click()}
+          >
+            <input
+              ref={convertInputRef}
+              type="file"
+              accept="image/png,image/jpeg"
+              multiple
+              hidden
+              onChange={(e) => { addConvertImages(e.target.files); e.target.value = '' }}
+            />
+            <span>Drag &amp; drop images here, or click to browse</span>
+          </div>
+
+          {convertImages.length > 0 && (
+            <div className="filelist">
+              <div className="filelist-head">
+                <span>{convertImages.length} image{convertImages.length > 1 ? 's' : ''}</span>
+                <button className="link" onClick={() => { setConvertImages([]); setConvertUrl(null); setConvertBytes(null) }}>Clear all</button>
+              </div>
+              <ul>
+                {convertImages.map(({ id, file }, i) => (
+                  <li key={id}>
+                    <span className="num">{i + 1}</span>
+                    <span className="fname" title={file.name}>{file.name}</span>
+                    <span className="controls">
+                      <button onClick={() => removeConvertImage(id)} title="Remove">✕</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <label style={{ marginTop: 14 }}>Page size
+            <select value={pageSize} onChange={(e) => setPageSize(e.target.value)}>
+              <option value="fit">Match image size</option>
+              <option value="a4">A4 (fit image)</option>
+              <option value="letter">Letter (fit image)</option>
+            </select>
+          </label>
+
+          <button className="primary" onClick={convertToPdf} disabled={convertBusy}>
+            {convertBusy ? 'Converting…' : 'Convert to PDF'}
+          </button>
+
+          {convertError && <p className="error">{convertError}</p>}
+
+          {convertUrl && (
+            <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <a className="primary download" style={{ margin: 0 }} href={convertUrl} download="converted.pdf">⬇ Download PDF</a>
+              <button className="primary" style={{ background: 'var(--panel-2)', border: '1px solid var(--border)' }} onClick={sendConvertedToMerge}>
+                ＋ Add to PDFs list (for merging)
+              </button>
+              <iframe title="converted preview" src={convertUrl} className="preview" style={{ height: 320 }} />
             </div>
           )}
         </section>
