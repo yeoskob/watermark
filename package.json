@@ -1,15 +1,17 @@
 {
-  "name": "pdf-watermarker",
+  "name": "pdf-toolkit",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node src/features/annotate/pdfEdit.test.mjs"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.8.69",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

@@ -1,0 +1,56 @@
+/* --- editor / annotator --- */
+
+.editor {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  align-items: start;
+  gap: 20px;
+}
+@media (max-width: 860px) { .editor { grid-template-columns: 1fr; } }
+
+.toolbar { position: sticky; top: 20px; }
+.toolbar label { margin-bottom: 12px; }
+
+.btnrow { display: flex; gap: 6px; margin-bottom: 10px; }
+.btnrow button {
+  flex: 1;
+  padding: 8px 4px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.btnrow button:hover:not(:disabled) { border-color: var(--accent); }
+.btnrow button:disabled { opacity: 0.35; cursor: default; }
+.btnrow button.danger { border-color: var(--error); color: var(--error); }
+
+.pagenav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pagenav button {
+  background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 12px; cursor: pointer; font-size: 13px;
+}
+.pagenav button:disabled { opacity: 0.35; cursor: default; }
+.pagenav .fname { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.stage {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+.stage.deleted { opacity: 0.35; outline: 2px solid var(--error); }
+.stage .overlay { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
