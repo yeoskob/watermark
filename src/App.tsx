@@ -1,15 +1,30 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { PdfPreview } from './components/PdfPreview'
 import { ImageConverterPanel } from './features/pdf-editor/ImageConverterPanel'
 import { MergePanel } from './features/pdf-editor/MergePanel'
 import { usePdfWorkspace } from './features/pdf-editor/usePdfWorkspace'
 
+const ModelSample = lazy(() => import('./features/model-viewer/ModelSample'))
+
 export default function App() {
+  const [showModel, setShowModel] = useState(() => window.location.hash === '#/3d-sample')
+  useEffect(() => {
+    const syncRoute = () => setShowModel(window.location.hash === '#/3d-sample')
+    window.addEventListener('hashchange', syncRoute)
+    return () => window.removeEventListener('hashchange', syncRoute)
+  }, [])
   const workspace = usePdfWorkspace()
   const { state } = workspace
   const mergeActionLabel = state.watermark.enabled ? 'Merge & watermark' : 'Merge PDFs'
 
   return (
     <div className="app">
+      <nav className="app-nav" aria-label="Main navigation">
+        <a href="#/" aria-current={!showModel ? 'page' : undefined}>PDF Tools</a>
+        <a href="#/3d-sample" aria-current={showModel ? 'page' : undefined}>3D Sample</a>
+      </nav>
+      {showModel && <Suspense fallback={<p role="status">Loading 3D viewer…</p>}><ModelSample /></Suspense>}
+      <div hidden={showModel}>
       <header>
         <h1>PDF Merger &amp; Watermarker</h1>
         <p className="sub">
@@ -51,6 +66,7 @@ export default function App() {
           onSendToMerge={workspace.sendConvertedToMerge}
         />
       </main>
+      </div>
     </div>
   )
 }
